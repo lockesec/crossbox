@@ -15,7 +15,7 @@ steps:
   completed_by: maintainer
   completed: 2026-10-15
   commits:
-  - 78600b466d7efdd4426bcf6917182a08f3e8fe44
+  - b940de0ce27c6d1a21de92bc746822d1ac52c2cb
 - id: b
   title: Tag v0.2.0 once main carries it
   target: any
