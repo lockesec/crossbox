@@ -210,6 +210,9 @@ def _fill(cfg: Config, repo: Path, raw: dict) -> None:
         return _contained(repo, key, v)
 
     cfg.prefix = _str(raw, "prefix", "TASK")
+    why = _ids.bad_prefix(cfg.prefix)
+    if why:
+        raise _Bad(f"`prefix` {cfg.prefix!r} cannot start task ids: {why}")
     cfg.queue = p("queue", "queue")
     cfg.archive = p("archive", "archive")
     cfg.notes = p("notes", "notes")

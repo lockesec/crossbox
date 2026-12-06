@@ -15,7 +15,7 @@ from . import gitutil, guard, model, needs
 from . import ready as _ready
 from .config import PRIORITY_RANK
 from .errors import NOT_EVALUABLE, OK, PARTIAL, REFUSED, CrossboxError, NotEvaluable, UsageError
-from .ids import next_step_id, step_chr
+from .ids import bad_prefix, next_step_id, step_chr
 
 PREMISE_VERDICTS = ("STILL-VALID", "PREMISE-SHIFTED", "ALREADY-IMPLEMENTED",
                     "SUPERSEDED", "ABSORBED", "BLOCKED", "NOT_EVALUABLE")
@@ -122,6 +122,10 @@ def _warn_needs(ctx, tokens):
 # ---------------------------------------------------------------- init
 
 def cmd_init(ctx, prefix=None, machine=None):
+    if prefix is not None:
+        why = bad_prefix(prefix)
+        if why:
+            raise UsageError(f"--prefix {prefix!r} cannot start task ids: {why}")
     cfgp = ctx.repo / ".crossbox" / "config.yaml"
     for d in (ctx.cfg.queue, ctx.cfg.archive, ctx.cfg.notes):
         d.mkdir(parents=True, exist_ok=True)
@@ -204,6 +208,8 @@ def _add_one(ctx, tf, title, target=None, needs_=None, depends=None, notes=None,
     _claims.refuse_claimed_id(ctx, f"{tf.id}.{sid}")
     dl = list(depends or [])
     _deps.validate_depends(dl, tf, sid, ctx.store, old_ids, ctx.warn)
+    _deps.refuse_cycle(tf.id, sid, model.steps_of(data) + [{"id": sid, "depends_on": dl}],
+                       ctx.store)
     nl = list(needs_ or [])
     _warn_needs(ctx, nl)
     step = {"id": sid, "title": title, "target": tgt, "needs": nl,
@@ -402,11 +408,9 @@ def cmd_edit_step(ctx, ref, title=None, notes=None, append_notes=None, clear_not
         ids = model.step_ids(data)
         _deps.validate_depends(depends, tf, sid, ctx.store, ids, ctx.warn)
         s["depends_on"] = list(depends)
+        _deps.refuse_cycle(tf.id, sid, model.steps_of(data), ctx.store)
         graph = _deps.sibling_graph(model.steps_of(data), tf.id)
         for cyc in _deps.cycles(graph):
-            if sid in cyc:
-                raise CrossboxError(f"refusing: this would create a dependency cycle "
-                                    f"{' -> '.join(cyc)}")
             ctx.warn(f"warning: pre-existing cycle {' -> '.join(cyc)} (not through {sid}; "
                      f"left alone)")
         changed.append("depends_on")
@@ -1340,7 +1344,7 @@ def cmd_renumber(ctx, task, target=None, next_=False, file=None, dry_run=False,
                  + [(f.path, nd, model.step_ids(nd), f.text) for f, nd in others])
     rel_src = ctx.cfg.rel(src.path)
     if gitutil.is_repo(ctx.repo) and gitutil.is_tracked(ctx.repo, rel_src):
-        cp = gitutil.git(ctx.repo, "mv", rel_src, ctx.cfg.rel(dest))
+        cp = gitutil.git(ctx.repo, "mv", "--", rel_src, ctx.cfg.rel(dest))
         if cp.returncode != 0:
             raise CrossboxError(f"git mv failed: {cp.stderr.strip()}")
     else:

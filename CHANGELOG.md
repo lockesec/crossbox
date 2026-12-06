@@ -4,6 +4,28 @@ All notable changes to crossbox. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## 0.3.0 (2026-12-06)
+
+### Fixed
+- A `prefix` that could leave the queue directory (a path separator, a leading dot, a
+  control character) is refused: `init --prefix` exits 64, and a hand-edited config
+  is NOT EVALUABLE (exit 2), naming `prefix`.
+- The MCP server's `crossbox_note` takes `machine/slot`, the address the CLI reads. It
+  accepted only `machine+slot`, which the CLI rejects, so a slot could not be addressed
+  through it. `+` is refused.
+- `add` and `edit-step` refuse a dependency on the step's own task. A cycle through the
+  edited or added step is refused across tasks as well as within one (a whole-task
+  dependency counts as every step of that task); a cycle elsewhere warns and never blocks.
+  The check is a reachability walk, so it no longer misses a new cycle while another exists.
+- `renumber` passes `--` before the paths it gives `git mv`, and `for_each_ref` before the
+  `extra_refs` patterns, so a directory or pattern that starts with `-` is not read as an
+  option. A `git for-each-ref` failure on `extra_refs` is NOT EVALUABLE where it read as
+  "no refs".
+- The claims view reads the working copy of every other worktree of the clone, so a claim
+  another worktree has taken but not committed is visible (`claims`, `claim-check`, `ready`).
+- The writer lock is taken on the common git directory, so the worktrees of one clone share
+  one lock instead of each holding its own. Two worktrees minting at once now queue.
+
 ## [0.2.1] - 2026-11-09
 
 - `activity` opens a claim's window at LOCAL midnight of its date, the clock the claim was stamped

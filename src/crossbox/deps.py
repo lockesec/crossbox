@@ -166,6 +166,72 @@ def cycles(graph: dict) -> list:
     return found
 
 
+def _edges(tokens, owner_id: str, store, tasks: dict) -> list:
+    """The graph nodes ``(task, step)`` that a step's dependency tokens name.
+    A bare id is a sibling, a step ref names its step and a task id names every
+    step of that task (an archived task is complete, so it holds no edge)."""
+    g = store.g
+    out = []
+    for d in tokens or []:
+        if not isinstance(d, str):
+            continue
+        d = d.strip()
+        if "-" not in d:
+            out.append((owner_id, d))
+        elif g.is_ref(d):
+            out.append(g.parse_ref(d))
+        elif g.is_task_id(d):
+            out.extend((d, sid) for sid in tasks.get(d, ()))
+    return out
+
+
+def cycle_through(owner_id: str, step_id: str, owner_steps: list, store):
+    """The cycle ``[task.step, ..., task.step]`` that the step ``owner_id.step_id``
+    closes, or None. ``owner_steps`` are the owner task's steps as they will be
+    written (the edited step with its new dependencies); every other open task
+    is read from the queue. A cycle elsewhere, not through this step, is not
+    reported here: it must not block the edit that could repair it."""
+    tasks, deps = {}, {}
+    for tf in store.files("queue"):
+        if tf.id == owner_id or not tf.ok:
+            continue
+        tasks[tf.id] = [x["id"] for x in tf.steps
+                        if isinstance(x, dict) and isinstance(x.get("id"), str)]
+        for x in tf.steps:
+            if isinstance(x, dict) and isinstance(x.get("id"), str):
+                deps[(tf.id, x["id"])] = x.get("depends_on")
+    tasks[owner_id] = [x["id"] for x in owner_steps
+                       if isinstance(x, dict) and isinstance(x.get("id"), str)]
+    for x in owner_steps:
+        if isinstance(x, dict) and isinstance(x.get("id"), str):
+            deps[(owner_id, x["id"])] = x.get("depends_on")
+    start = (owner_id, step_id)
+    parent = {}
+    stack = [start]
+    seen = {start}
+    while stack:
+        n = stack.pop()
+        for m in _edges(deps.get(n), n[0], store, tasks):
+            if m == start:
+                path = [n]
+                while path[-1] != start:
+                    path.append(parent[path[-1]])
+                path.reverse()
+                return [f"{t}.{i}" for t, i in path + [start]]
+            if m not in seen and m in deps:
+                seen.add(m)
+                parent[m] = n
+                stack.append(m)
+    return None
+
+
+def refuse_cycle(owner_id: str, step_id: str, owner_steps: list, store) -> None:
+    cyc = cycle_through(owner_id, step_id, owner_steps, store)
+    if cyc:
+        raise CrossboxError(f"refusing: this would create a dependency cycle "
+                            f"{' -> '.join(cyc)}")
+
+
 def validate_depends(deps: list, owner, step_id: str, store, siblings: list,
                      warn) -> None:
     """Shared by add and edit-step. ``siblings`` = step ids that exist (or will
@@ -177,6 +243,9 @@ def validate_depends(deps: list, owner, step_id: str, store, siblings: list,
             raise CrossboxError(f"empty dependency token {d!r}")
         if d == step_id or d == f"{owner.id}.{step_id}":
             raise CrossboxError(f"a step may not depend on itself ({owner.id}.{step_id})")
+        if d.strip() == owner.id:
+            raise CrossboxError(f"a step may not depend on its own task ({owner.id}): "
+                                f"the task cannot finish before the step does")
         if "-" not in d:
             if d not in siblings:
                 raise CrossboxError(f"dependency {d!r}: {owner.id} has no step {d!r}")

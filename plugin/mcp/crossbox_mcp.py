@@ -46,7 +46,7 @@ TASK_ID = re.compile(rf"^{TASK_RE}$")
 REF = re.compile(rf"^{TASK_RE}\.[a-z]{{1,6}}$")
 STEP = re.compile(r"^[a-z]{1,6}$")
 CLAIM_ID = re.compile(r"^CLM-[A-Za-z0-9][A-Za-z0-9_.-]{0,126}-[0-9]{1,9}$")
-ADDRESS = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}(?:\+[A-Za-z0-9][A-Za-z0-9_.-]{0,63})?$")
+ADDRESS = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}(?:/[A-Za-z0-9][A-Za-z0-9_.-]{0,63})?$")
 
 
 class Refused(Exception):
@@ -173,7 +173,7 @@ def b_add(a):
 
 def b_note(a):
     argv = ["note"]
-    to = _ident(a, "to", ADDRESS, "machine or machine+slot", required=False)
+    to = _ident(a, "to", ADDRESS, "machine or machine/slot", required=False)
     if to is not None:
         argv += ["--to", to]
     return argv + [_text(a, "message")]

@@ -175,6 +175,7 @@ class View:
         self.union: list = []          # merged, release-monotonic
         self.foreign: list = []        # rows of union not present locally
         self.refs_read: list = []
+        self.worktrees_read: list = []  # sibling working copies read (uncommitted claims)
         self.refs_missing: list = []   # resolve but have no claims file
         self.unparsed: list = []       # (ref, problem)
         self.unreadable: list = []     # (ref, git error)
@@ -200,6 +201,20 @@ class View:
         return "; ".join(why) or None
 
 
+def _merge_rows(v, merged: dict, order: list, rows: list, source: str) -> None:
+    for c in rows:
+        k = _identity(c)
+        if k not in merged:
+            merged[k] = dict(c)
+            order.append(k)
+            v.source[k] = source
+        elif not is_active(c) and is_active(merged[k]):
+            # release is monotonic: released anywhere = released
+            merged[k]["status"] = "released"
+            if c.get("released"):
+                merged[k]["released"] = c.get("released")
+
+
 def read_view(ctx, local_only: bool = False) -> View:
     """Raises ClaimsDamaged when the LOCAL file is damaged."""
     v = View()
@@ -218,7 +233,7 @@ def read_view(ctx, local_only: bool = False) -> View:
         try:
             refs = siblings.ref_set(ctx.cfg)
         except gitutil.GitError as e:
-            v.not_evaluable = f"cannot enumerate worktrees: {e}"
+            v.not_evaluable = f"cannot enumerate sibling refs and worktrees: {e}"
             refs = []
         rel = ctx.cfg.rel(ctx.cfg.claims)
         for ref in refs:
@@ -238,17 +253,31 @@ def read_view(ctx, local_only: bool = False) -> View:
                 v.unparsed.append((ref, str(e)))
                 continue
             v.refs_read.append(ref)
-            for c in rows:
-                k = _identity(c)
-                if k not in merged:
-                    merged[k] = dict(c)
-                    order.append(k)
-                    v.source[k] = ref
-                elif not is_active(c) and is_active(merged[k]):
-                    # release is monotonic: released anywhere = released
-                    merged[k]["status"] = "released"
-                    if c.get("released"):
-                        merged[k]["released"] = c.get("released")
+            _merge_rows(v, merged, order, rows, ref)
+        # a sibling worktree's working copy holds claims it has written but not
+        # committed, which no ref shows; read them too, tagged as uncommitted
+        try:
+            wts = siblings.sibling_worktrees(ctx.cfg)
+        except gitutil.GitError as e:
+            v.not_evaluable = v.not_evaluable or f"cannot enumerate sibling refs and worktrees: {e}"
+            wts = []
+        for wpath, _bref in wts:
+            f = wpath / rel
+            label = f"{f} (uncommitted)"
+            try:
+                text = f.read_text(encoding="utf-8")
+            except FileNotFoundError:
+                continue
+            except (OSError, UnicodeDecodeError) as e:
+                v.unreadable.append((label, str(e)))
+                continue
+            try:
+                rows = parse_claims(text)
+            except ClaimsDamaged as e:
+                v.unparsed.append((label, str(e)))
+                continue
+            v.worktrees_read.append(label)
+            _merge_rows(v, merged, order, rows, label)
     local_keys = {_identity(c) for c in v.local}
     v.union = [merged[k] for k in order]
     v.foreign = [c for c in v.union if _identity(c) not in local_keys]

@@ -334,8 +334,8 @@ CASES = [
     ("crossbox_add", {"task": "TASK-API-002", "title": "later", "depends": ["a", "TASK-API-001.c"]},
      ["add", "TASK-API-002", "later", "--depends", "a,TASK-API-001.c"]),
     ("crossbox_note", {"message": "hello there"}, ["note", "hello there"]),
-    ("crossbox_note", {"message": "hi", "to": "workstation+wt2"},
-     ["note", "--to", "workstation+wt2", "hi"]),
+    ("crossbox_note", {"message": "hi", "to": "workstation/wt2"},
+     ["note", "--to", "workstation/wt2", "hi"]),
 ]
 
 
@@ -442,6 +442,7 @@ BAD = [
     ("crossbox_add", {"task": "TASK-001", "title": "ok", "depends": ["a"] * 100}),
     ("crossbox_note", {"message": "--to evil"}),
     ("crossbox_note", {"message": "hi", "to": "-x"}),
+    ("crossbox_note", {"message": "hi", "to": "workstation+wt2"}),  # the file-name form, not an address
     ("crossbox_note", {"message": "hi", "to": "a;b"}),
     ("crossbox_note", {"message": "hi\nthere"}),
     ("crossbox_plan", {"top": "3; id"}),

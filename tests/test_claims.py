@@ -134,6 +134,34 @@ def test_sibling_union_release_is_monotonic_and_not_double_counted(world):
     assert s["claims"]["active"] == 0 and j["foreign_active"] == []
 
 
+def test_a_sibling_worktrees_uncommitted_claim_is_in_the_view(world):
+    _task(world.wt1)
+    run(world.wt1, "claim", "TASK-A-001.a")
+    assert _claims(world.laptop) == []
+    j = json.loads(run(world.laptop, "claims", "--json").out)
+    assert [c["id"] for c in j["foreign_active"]] == ["CLM-laptop-wt1-001"]
+    assert "uncommitted" in j["foreign_active"][0]["seen_at"]
+    # the same claim, once committed, is one claim, not two
+    world.commit(world.wt1)
+    j = json.loads(run(world.laptop, "claims", "--json").out)
+    assert [c["id"] for c in j["foreign_active"]] == ["CLM-laptop-wt1-001"]
+
+
+def test_a_sibling_worktrees_released_but_uncommitted_claim_reads_released(world):
+    _task(world.wt1)
+    run(world.wt1, "claim", "TASK-A-001.a")
+    world.commit(world.wt1)
+    assert run(world.wt1, "release", "--all-mine").code == 0       # not committed
+    j = json.loads(run(world.laptop, "claims", "--json").out)
+    assert j["foreign_active"] == []
+
+
+def test_an_unparseable_sibling_working_copy_is_reported_not_skipped(world):
+    (world.wt1 / ".crossbox" / "claims.yaml").write_text("claims: [\n")
+    r = run(world.laptop, "claims")
+    assert "UNPARSEABLE" in r.out and "uncommitted" in r.out
+
+
 def test_unparseable_sibling_reported_and_enumeration_failure_not_evaluable(world, monkeypatch):
     # invariant 58
     (world.wt1 / ".crossbox" / "claims.yaml").write_text("claims: [\n")
@@ -164,7 +192,8 @@ def test_claim_check_unreadable_sibling_view_is_nonzero(world, monkeypatch):
 def test_claim_check_excludes_own_claims(world):
     run(world.wt1, "claim", "rework the parser module")
     assert run(world.wt1, "claim-check", "rework the parser module").code == 0
-    assert run(world.laptop, "claim-check", "rework the parser module").code == 0  # uncommitted: invisible
+    # a sibling worktree's uncommitted claim is visible too, committed or not
+    assert run(world.laptop, "claim-check", "rework the parser module").code == 1
     world.commit(world.wt1)
     assert run(world.laptop, "claim-check", "rework the parser module").code == 1
 

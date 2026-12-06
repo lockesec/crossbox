@@ -77,7 +77,7 @@ Details and limits: [docs/plugin.md](docs/plugin.md), [docs/agents.md](docs/agen
 ## Why you can trust it
 
 1. **Agents' claims are checked against git.** `closures`: every commit a `done` names is reachable, and a `done` that names none is counted. `activity`: every claim has commits behind it. `lint`: decisions written in a step's notes that no field records, such as a gate named in prose.
-2. **A write is whole or nothing.** A file is replaced only after the writer's own output parses back to the same data. A per-tree lock serialises writers: a second writer waits, then exits 2 rather than overwrite.
+2. **A write is whole or nothing.** A file is replaced only after the writer's own output parses back to the same data. A per-clone lock (shared by every worktree of the clone) serialises writers: a second writer waits, then exits 2 rather than overwrite.
 3. **Exit 2 means it could not look.** A failed fetch, a damaged claims file, an unreadable ref or a probe with no answer is NOT EVALUABLE (exit 2), not a clean 0. Counts print beside their denominators; a count that may be incomplete is labelled a floor.
 4. **Claims merge the same way on every clone.** The merge driver matches claims by identity, not id string, and is tested idempotent and commutative, so criss-cross merges converge on one id per claim.
 5. **Guards name the collision.** The origin guard names the ref and the ids. The rate gate refuses a machine past 30 writes in 10 minutes (the default), says when the window reopens, and does not count closing, skipping, editing or releasing steps this worktree has claimed. A claim collision names both holders; the claim that reached the upstream first keeps the step.
@@ -98,7 +98,7 @@ Every verb and flag: [docs/reference.md](docs/reference.md) and [configuration](
 
 ## Where it falls short
 
-- **Claims are advisory.** Two sessions can claim one step before either pushes; crossbox reports it, it cannot prevent it. Uncommitted work elsewhere is invisible.
+- **Claims are advisory.** Two sessions can claim one step before either pushes; crossbox reports it, it cannot prevent it. Uncommitted work is visible only in other worktrees of the same clone, not in another clone or on another machine.
 - **It has one real user so far.** An earlier version runs daily in the author's private project; nobody else's team has tried it.
 - **Gate probes are shell commands from the repository.** In a clone you did not write, read `needs-registry.yaml` or pass `--no-probes`.
 

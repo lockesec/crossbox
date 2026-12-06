@@ -512,10 +512,10 @@ def main(argv=None, out=None, err=None, **ctx_kw) -> int:
                      f"{ctx.machine!r} (a hash of the host name, never the name itself). "
                      f"Name it under `machines:` (with its `hostnames:`) in the crossbox config, "
                      f"or set CROSSBOX_MACHINE.")
-        # one writer per tree: the whole read-modify-write (and the rate-gate
+        # one writer per clone: the whole read-modify-write (and the rate-gate
         # count) happens under the queue lock, so parallel verbs queue instead
         # of losing each other's writes
-        with lock.hold(ctx.repo, what=f"`{a.verb}`"):
+        with lock.hold(lock.queue_lock_dir(ctx.repo), what=f"`{a.verb}`"):
             rategate.check(ctx, _gate_verb(a), _gate_refs(a, ctx))
             return dispatch(ctx, a)
     except CrossboxError as e:

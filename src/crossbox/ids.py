@@ -38,6 +38,24 @@ def bad_identity(name) -> Optional[str]:
     return None
 
 
+def bad_prefix(prefix) -> Optional[str]:
+    """Why `prefix` cannot start task ids, or None when it can.
+
+    The prefix is the first part of every task file name, so it must not be
+    able to leave the queue directory: no path separator, no leading dot, no
+    control character."""
+    if not isinstance(prefix, str) or not prefix.strip():
+        return "empty"
+    if prefix[0] == ".":
+        return "starts with '.'"
+    for ch in prefix:
+        if ch in "/\\":
+            return f"contains a path separator ({ch!r})"
+        if ord(ch) < 32 or ord(ch) == 127:
+            return "contains a control character"
+    return None
+
+
 def step_ord(sid) -> int:
     if not isinstance(sid, str) or not re.fullmatch(r"[a-z]+", sid):
         return 0
@@ -63,6 +81,9 @@ def next_step_id(existing: Iterable) -> str:
 
 class Grammar:
     def __init__(self, prefix: str):
+        why = bad_prefix(prefix)
+        if why:
+            raise UsageError(f"bad task id prefix {prefix!r}: {why}")
         self.prefix = prefix
         p = re.escape(prefix)
         # every id shape is matched with fullmatch: a `$` anchor also accepts a

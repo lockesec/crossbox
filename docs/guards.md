@@ -29,7 +29,10 @@ read-only): a step id or task file another worktree has minted and not yet
 committed counts too. What remains unseen is an uncommitted mint in *another
 clone* (another machine, or a second clone on this one): the window lasts until
 that session commits, pushes and you fetch, which can be hours, not seconds. It
-shows up as a loud merge conflict, not a silent duplicate.
+shows up as a loud merge conflict, not a silent duplicate. Within one clone the
+writer lock is shared by every worktree (it is taken on the common git directory), so
+two worktrees minting at once queue behind each other, and the second one's guard sees
+the first one's uncommitted mint.
 
 ## Rate gate
 

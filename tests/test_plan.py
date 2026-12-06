@@ -388,7 +388,7 @@ def test_plan_does_not_take_the_writer_lock(repo, monkeypatch):
     from crossbox import lock
     put(repo, "TASK-A-001", [("a", {})])
     monkeypatch.setenv("CROSSBOX_LOCK_TIMEOUT", "0.2")
-    with lock.hold(repo):
+    with lock.hold(lock.queue_lock_dir(repo)):
         assert run(repo, "plan").code == 0
         assert run(repo, "ready").code == 0
         assert run(repo, "done", "TASK-A-001.a").code == 2  # a writer does wait

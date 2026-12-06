@@ -86,9 +86,11 @@ undoes crossbox's own write: if the file no longer holds the bytes it wrote,
 another writer replaced it, and the verb leaves it alone and exits 2.
 
 **One writer at a time.** Every mutating verb holds an exclusive lock on the
-repository root for its whole read-modify-write (`flock` on the directory on
-Linux and macOS, so no lock file is left in the tree; a crashed process drops it).
-Two agents, or an agent and a human, running verbs in one tree at once queue
+clone for its whole read-modify-write: `flock` on the common git directory, which
+every worktree of one clone shares, so no lock file is left in the tree and a crashed
+process drops it. Separate clones, and other machines, do not share the lock (the
+origin guard covers those). Outside a git repository the lock is on the root.
+Two agents, or an agent and a human, running verbs in one clone at once queue
 behind each other instead of losing writes. A verb that cannot get the lock
 within 60 seconds (`CROSSBOX_LOCK_TIMEOUT`) exits 2 without writing. Read-only
 verbs take no lock. On Windows the lock is an exclusive-create lock file

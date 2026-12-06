@@ -121,3 +121,24 @@ def test_a_lock_timeout_that_cannot_be_read_is_not_evaluable(repo, monkeypatch, 
     monkeypatch.setenv("CROSSBOX_LOCK_TIMEOUT", value)
     r = run(repo, "new", "a task")
     assert r.code == 2 and "CROSSBOX_LOCK_TIMEOUT" in r.err, r
+
+
+@pytest.mark.parametrize("prefix", ["../../out", "a/b", ".hidden", "a\\\\b"])
+def test_a_prefix_that_could_leave_the_queue_is_refused_in_config(repo, prefix):
+    (repo / ".crossbox" / "config.yaml").write_text(f"prefix: '{prefix}'\n")
+    r = run(repo, "status")
+    assert r.code == 2 and "`prefix`" in r.err, r
+
+
+@pytest.mark.parametrize("prefix", ["../../out", "a/b", ".hidden"])
+def test_init_refuses_a_prefix_that_could_leave_the_queue(tmp_path, prefix):
+    d = tmp_path / "fresh"
+    d.mkdir()
+    r = run(d, "init", "--prefix", prefix)
+    assert r.code != 0 and "prefix" in r.err, r
+    assert not (d / ".crossbox" / "config.yaml").exists()
+
+
+def test_a_hyphenated_prefix_is_still_accepted(repo):
+    (repo / ".crossbox" / "config.yaml").write_text("prefix: MY-PROJ\n")
+    assert run(repo, "status").code == 0

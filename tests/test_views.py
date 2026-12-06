@@ -368,7 +368,7 @@ def test_views_are_read_only_unmetered_and_take_no_lock(repo, monkeypatch, tmp_p
     monkeypatch.setenv("CROSSBOX_RATE_DISABLE", "0")
     monkeypatch.setenv("CROSSBOX_RATE_CAP", "1")
     monkeypatch.setenv("CROSSBOX_LOCK_TIMEOUT", "0.2")
-    with lock.hold(repo):
+    with lock.hold(lock.queue_lock_dir(repo)):
         for _ in range(3):
             for v in (("progress",), ("near-done",), ("graph",), ("progress", "--json"),
                       ("near-done", "--json"), ("graph", "--format", "json")):

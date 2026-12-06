@@ -6,6 +6,10 @@ subagents) queue behind each other instead of losing each other's writes. The
 rate gate takes a second lock, on a lock file beside its state file, which all
 trees on the machine share.
 
+The queue lock is per CLONE: it is taken on the common git directory, shared by
+every worktree of one clone (see ``queue_lock_dir``). Separate clones, and other
+machines, do not share it; the origin guard covers those.
+
 POSIX: ``fcntl.flock`` on a file descriptor of the locked DIRECTORY, so no lock
 file is created in the repository. The kernel drops the lock when the process
 exits, so a crashed writer can never leave a stale lock behind.
@@ -105,6 +109,21 @@ def _lockfile(d: Path, wait: float, what: str, as_file: bool = False):
             p.unlink()
         except OSError:
             pass
+
+
+def queue_lock_dir(repo: Path) -> Path:
+    """The directory the queue lock is taken on: the repository's COMMON git
+    directory, so every worktree of one clone shares one lock (a mint in one
+    slot is then seen by the origin guard of the next, never raced). Outside a
+    git repository, or when the directory cannot be found, the root itself."""
+    from . import gitutil
+    try:
+        dirs = gitutil.git_dirs(Path(repo))
+    except gitutil.GitError:
+        dirs = None
+    if dirs is not None and dirs[1].is_dir():
+        return dirs[1]
+    return Path(repo)
 
 
 @contextlib.contextmanager

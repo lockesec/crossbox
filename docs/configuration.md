@@ -49,7 +49,7 @@ Both names must be a single safe path component (see [readiness](readiness.md)).
 |---|---|
 | `CROSSBOX_ROOT` | the repository to operate on (same as `--root`) |
 | `CROSSBOX_MACHINE`, `CROSSBOX_SLOT` | override machine and slot detection |
-| `CROSSBOX_LOCK_TIMEOUT` | seconds to wait for the per-tree writer lock (default 60) |
+| `CROSSBOX_LOCK_TIMEOUT` | seconds to wait for the per-clone writer lock (default 60) |
 | `CROSSBOX_RATE_CAP`, `CROSSBOX_RATE_WINDOW` | override `rate_gate:`; a cap of 0 or less disables it; a cap that is not an integer or a window that is not a positive number makes a metered verb exit 2 naming the variable |
 | `CROSSBOX_RATE_DISABLE=1` | turn the rate gate off |
 | `CROSSBOX_RATE_STATE` | where the rate-gate state lives (default `$XDG_STATE_HOME/crossbox/rate-gate.json`) |

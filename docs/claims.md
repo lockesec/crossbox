@@ -41,8 +41,13 @@ Rows may also carry `renumbered_from:` (set by the merge driver) and
   `ID COLLISION` line and `ready` a `claims view: N different claims share the id ...`
   line until a merge renumbers one of them. An unparseable copy is reported, never dropped; if
   worktrees cannot be enumerated the view is NOT EVALUABLE. `ready` uses this union.
-- **What it cannot see**, and says so: a claim another session has not committed;
-  a claim on another machine that has not been pushed and fetched. `claims` prints
+- **Uncommitted claims in sibling worktrees.** Refs only show what was committed, so
+  the view also reads `claims.yaml` in the working copy of every other worktree of
+  this clone (read-only, from `git worktree list`); a claim another worktree has
+  taken but not yet committed is listed as `<path> (uncommitted)`. An unreadable or
+  unparseable working copy is reported like any other damaged copy.
+- **What it cannot see**, and says so: a claim in another clone (another machine, or
+  a second clone on this one) that has not been committed, pushed and fetched. `claims` prints
   a visibility line when your own `claims.yaml` has uncommitted or unlanded
   changes, or when there is no upstream to compare with.
 - **Staleness.** An active claim created more than `stale_days` (3) whole days ago is

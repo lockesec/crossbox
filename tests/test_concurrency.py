@@ -122,7 +122,7 @@ def test_writer_waits_for_the_lock_and_times_out_not_evaluable(repo):
     # no lock, no write; the wait ends in exit 2, never a silent write
     assert run(repo, "new", "T").code == 0
     before = task_path(repo, "TASK-001").read_text()
-    with lock.hold(repo, what="test"):
+    with lock.hold(lock.queue_lock_dir(repo), what="test"):
         (code, _o, err), = _run_parallel(repo, [("add", "TASK-001", "blocked")],
                                          env_extra={"CROSSBOX_LOCK_TIMEOUT": "0.3"})
     assert code == 2, err
@@ -131,3 +131,18 @@ def test_writer_waits_for_the_lock_and_times_out_not_evaluable(repo):
     # and once the lock is free the same verb goes through
     (code, _o, err), = _run_parallel(repo, [("add", "TASK-001", "free")])
     assert code == 0, err
+
+
+def test_the_queue_lock_is_shared_by_every_worktree_of_a_clone(world):
+    # a writer in one slot waits for a writer in another: both mint into their own
+    # working copy, so only a shared lock lets the second one see the first one's id
+    assert lock.queue_lock_dir(world.wt1) == lock.queue_lock_dir(world.laptop)
+    with lock.hold(lock.queue_lock_dir(world.laptop), what="test"):
+        (code, _o, err), = _run_parallel(world.wt1, [("new", "blocked")],
+                                         env_extra={"CROSSBOX_LOCK_TIMEOUT": "0.3"})
+    assert code == 2 and "lock" in err, err
+    assert list((world.wt1 / ".crossbox" / "queue").glob("TASK-*.yaml")) == []
+
+
+def test_the_queue_lock_falls_back_to_the_root_outside_git(plain):
+    assert lock.queue_lock_dir(plain) == plain

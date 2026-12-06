@@ -195,9 +195,11 @@ def is_tracked(repo: Path, relpath: str) -> bool:
 
 
 def for_each_ref(repo: Path, patterns: List[str]) -> List[str]:
+    """Ref names matching the patterns. Raises GitError when git cannot list
+    them: an empty list means "no such refs", never "could not look"."""
     if not patterns:
         return []
-    cp = git(repo, "for-each-ref", "--format=%(refname)", *patterns)
+    cp = git(repo, "for-each-ref", "--format=%(refname)", "--", *patterns)
     if cp.returncode != 0:
-        return []
+        raise GitError(f"cannot list refs {', '.join(patterns)}: {cp.stderr.strip()}")
     return [ln for ln in cp.stdout.splitlines() if ln]

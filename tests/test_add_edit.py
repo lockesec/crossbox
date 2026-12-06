@@ -228,3 +228,58 @@ def test_step_id_minting_is_bijective_base26(repo):
     for _ in range(27):
         run(repo, "add", "TASK-A-001", "x")
     assert _steps(p)[-1]["id"] == "aa"
+
+
+def test_a_step_may_not_depend_on_its_own_task(repo):
+    p = _task(repo, STEP.format(i="a", st="pending", d=""))
+    r = run(repo, "add", "TASK-A-001", "x", "-D", "TASK-A-001")
+    assert r.code == 1 and "own task" in r.err
+    r = run(repo, "edit-step", "TASK-A-001.a", "--depends", "TASK-A-001")
+    assert r.code == 1 and "own task" in r.err
+    assert _steps(p)[0]["depends_on"] == []
+    assert len(_steps(p)) == 1
+
+
+def test_edit_step_refuses_a_cycle_across_tasks(repo):
+    _task(repo, STEP.format(i="a", st="pending", d="TASK-B-001.a"))
+    pb = _task(repo, STEP.format(i="a", st="pending", d=""), tid="TASK-B-001")
+    r = run(repo, "edit-step", "TASK-B-001.a", "--depends", "TASK-A-001.a")
+    assert r.code == 1 and "cycle" in r.err
+    assert "TASK-B-001.a -> TASK-A-001.a -> TASK-B-001.a" in r.err
+    assert _steps(pb)[0]["depends_on"] == []
+
+
+def test_a_whole_task_dependency_counts_as_every_step_of_that_task(repo):
+    # A.a waits for the whole of B, so B.b waiting on A.a is a cycle through B.b
+    _task(repo, STEP.format(i="a", st="pending", d="TASK-B-001"))
+    pb = _task(repo, STEP.format(i="a", st="pending", d="") + STEP.format(i="b", st="pending", d=""),
+               tid="TASK-B-001")
+    r = run(repo, "edit-step", "TASK-B-001.b", "--depends", "TASK-A-001.a")
+    assert r.code == 1 and "cycle" in r.err
+    assert _steps(pb)[1]["depends_on"] == []
+
+
+def test_add_refuses_a_cycle_closed_through_a_whole_task_dependency(repo):
+    pa = _task(repo, STEP.format(i="a", st="pending", d="TASK-B-001"))
+    _task(repo, STEP.format(i="a", st="pending", d=""), tid="TASK-B-001")
+    r = run(repo, "add", "TASK-B-001", "new", "-D", "TASK-A-001.a")
+    assert r.code == 1 and "cycle" in r.err
+    assert len(_steps(task_path(repo, "TASK-B-001"))) == 1
+    assert _steps(pa)[0]["depends_on"] == ["TASK-B-001"]
+
+
+def test_a_cycle_elsewhere_does_not_block_an_edit_in_another_task(repo):
+    _task(repo, STEP.format(i="a", st="pending", d="b") + STEP.format(i="b", st="pending", d="a")
+          + STEP.format(i="c", st="pending", d=""))
+    _task(repo, STEP.format(i="a", st="pending", d=""), tid="TASK-B-001")
+    assert run(repo, "edit-step", "TASK-B-001.a", "--depends", "TASK-A-001.c").code == 0
+
+
+def test_a_new_cycle_is_refused_even_when_another_cycle_exists(repo):
+    # a->c,d  b->c  c->a,b  already hold cycles; d->c adds d -> c -> a -> d, which a
+    # cycle listing by depth-first search reports as other cycles and never as this one
+    p = _task(repo, STEP.format(i="a", st="pending", d="c, d") + STEP.format(i="b", st="pending", d="c")
+              + STEP.format(i="c", st="pending", d="a, b") + STEP.format(i="d", st="pending", d=""))
+    r = run(repo, "edit-step", "TASK-A-001.d", "--depends", "c")
+    assert r.code == 1 and "cycle" in r.err and "TASK-A-001.d ->" in r.err
+    assert _steps(p)[3]["depends_on"] == []
